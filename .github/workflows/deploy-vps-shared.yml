@@ -446,7 +446,7 @@ jobs:
     # invariant is a property of the directory, so it belongs here — a caller
     # that hand-writes its own group has to rediscover it, and they get it
     # wrong: bd-pulse only serialises dev against prod because it was bitten
-    # (aretecp/bd-pulse#2299), and areteos still uses separate `deploy-dev` /
+    # (Lumist-Labs/bd-pulse#2299), and areteos still uses separate `deploy-dev` /
     # `deploy-prod` groups against one shared `repo-dir`.
     #
     # Grouping here covers dev vs prod, deploy vs rollback vs copy-db, and any

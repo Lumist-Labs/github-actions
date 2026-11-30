@@ -185,14 +185,14 @@ and non-`.github` paths were not scanned. Pins other than `@v2` are noted.
 
 | Workflow / action | Consumers |
 |---|---|
-| `deploy-vps-shared.yml` | areteos-elixir, beacon, claude-otel, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-vendor-matching; aretecp: areteos, sat-crm, watterson-vendor-matching, bd-pulse / contact-intelligence / performance-review (`@v2.20.2`) |
-| `rollback-vps-shared.yml` | areteos-elixir; aretecp: areteos, bd-pulse (`@v2.20.2`) |
-| `copy-prod-db-shared.yml` | areteos-elixir; aretecp: areteos, bd-pulse (`@v2.20.2`) |
+| `deploy-vps-shared.yml` | areteos-elixir, beacon, claude-otel, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-vendor-matching, bd-pulse (`@v2.20.2`); aretecp: areteos, sat-crm, watterson-vendor-matching, contact-intelligence / performance-review (`@v2.20.2`) |
+| `rollback-vps-shared.yml` | areteos-elixir, bd-pulse (`@v2.20.2`); aretecp: areteos |
+| `copy-prod-db-shared.yml` | areteos-elixir, bd-pulse (`@v2.20.2`); aretecp: areteos |
 | `release-shared.yml` | areteos-elixir, beacon, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-vendor-matching, vector; aretecp: areteos, ms-365-mcp-server |
-| `pr-to-main-hooks.yml` | areteos-elixir, beacon, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-terraform-infrastructure, lumist-website, microsoft-entra-terraform-infrastructure, standby, vector; aretecp: areteos, bd-pulse |
-| `claude-issue-triage.yml` | areteos-elixir, beacon, lumilearn, lumios, lumist-website, vector; aretecp: areteos, bd-pulse, contact-intelligence, watterson-vendor-matching (`@v1`) |
-| `claude-issue-autopilot.yml` | beacon only (targets: lumios, lumilearn, vector, aretecp/bd-pulse per `autopilot-repos.json`) |
-| `load-infisical-secrets` | beacon, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-terraform-infrastructure, vector, standby (`@v1`); aretecp: ms-365-mcp-server, bd-pulse (`@v2.20.2`), teams-bot (`@v1`) |
+| `pr-to-main-hooks.yml` | areteos-elixir, beacon, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-terraform-infrastructure, lumist-website, microsoft-entra-terraform-infrastructure, standby, vector, bd-pulse; aretecp: areteos |
+| `claude-issue-triage.yml` | areteos-elixir, beacon, lumilearn, lumios, lumist-website, vector, bd-pulse; aretecp: areteos, contact-intelligence, watterson-vendor-matching (`@v1`) |
+| `claude-issue-autopilot.yml` | beacon only (targets: lumios, lumilearn, vector, bd-pulse per `autopilot-repos.json`) |
+| `load-infisical-secrets` | beacon, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-terraform-infrastructure, vector, standby (`@v1`), bd-pulse (`@v2.20.2`); aretecp: ms-365-mcp-server, teams-bot (`@v1`) |
 | `tailscale-connect` | litellm-gateway, lumilearn, vector; aretecp: ms-365-mcp-server (`@v1`), teams-bot (`@v1`) |
 | `wait-for-healthy` | aretecp: ms-365-mcp-server, teams-bot |
 | `assert-prod-deployer` | litellm-gateway, lumios, vector |

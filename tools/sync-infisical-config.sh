@@ -16,7 +16,7 @@ set -euo pipefail
 
 REPOS=(
   "aretecp/arilearn-phx"
-  "aretecp/bd-tracker"
+  "Lumist-Labs/bd-pulse"
   "aretecp/areteos"
   "aretecp/contact-intelligence"
   "aretecp/arete-terraform-infrastructure"
