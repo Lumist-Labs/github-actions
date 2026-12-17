@@ -244,7 +244,7 @@ on:
         default: ''
 
       db-user:
-        description: 'Postgres only: database superuser for pg_restore.'
+        description: 'Postgres only: database superuser for the restore.'
         required: false
         type: string
         default: ''
@@ -487,8 +487,14 @@ jobs:
           docker exec "\$DB_CONTAINER" pg_isready -U "\$DB_USER" -d "\$DB_NAME"
 
           echo "Dropping and restoring \$DB_NAME from \$SNAP..."
-          gunzip -c "\$SNAP" | docker exec -i "\$DB_CONTAINER" \
-            pg_restore -U "\$DB_USER" --clean --if-exists --no-privileges --no-owner -d "\$DB_NAME"
+          # The snapshot is plain SQL (pg_dump | gzip in vps-deploy-core), which
+          # pg_restore refuses to read. psql runs it, into an emptied schema, as one
+          # transaction: any error leaves the database exactly as it was. The archive
+          # is tested first, because a truncated one would otherwise end cleanly.
+          gunzip -t "\$SNAP"
+          { echo 'drop schema public cascade; create schema public;'; gunzip -c "\$SNAP"; } \
+            | docker exec -i "\$DB_CONTAINER" \
+              psql -U "\$DB_USER" -d "\$DB_NAME" -v ON_ERROR_STOP=1 --single-transaction -q
 
           echo "=== Postgres DB restore complete ==="
           SCRIPT_EOF
