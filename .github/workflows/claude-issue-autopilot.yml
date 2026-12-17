@@ -61,7 +61,8 @@ name: Claude Issue Autopilot (shared)
 #   is a job secret in work too (the checkout needs it), but no step after
 #   Claude reads it; it never enters a Claude step's environment or the checkout.
 #   Each target needs the labels autopilot-queued, autopilot-offered,
-#   autopiloted, autopilot-already-fixed, autopilot-sensitive and needs-human.
+#   autopiloted, autopilot-already-fixed, autopilot-sensitive, autopilot-unsure
+#   and needs-human.
 
 on:
   workflow_call:
@@ -289,6 +290,7 @@ jobs:
       decision: ${{ steps.verdict.outputs.decision }}
       points: ${{ steps.verdict.outputs.points }}
       branch: ${{ steps.verdict.outputs.branch }}
+      unsure: ${{ steps.verdict.outputs.unsure }}
       stale-branches: ${{ steps.guard.outputs.stale }}
     steps:
       # Checked before anything else because `repo` feeds token scoping, git
@@ -1248,6 +1250,7 @@ jobs:
           BRANCH: ${{ needs.work.outputs.branch }}
           FOLLOWUP: ${{ needs.work.outputs.followup }}
           POINTS: ${{ needs.score.outputs.points }}
+          UNSURE: ${{ needs.score.outputs.unsure }}
           MODE: ${{ inputs.mode }}
           BASE: ${{ inputs.base-branch }}
           BASE_SHA: ${{ needs.work.outputs.base }}
@@ -1332,6 +1335,7 @@ jobs:
 
           if [ "$MODE" = revise ]; then WHY="a person asked for changes after #${PR} merged"
           elif [ "$MODE" = override ]; then WHY="a Beacon admin started it"
+          elif [ "$UNSURE" = true ]; then WHY="it scored **${POINTS} points**, though the scorer had doubts (listed on #${ISSUE})"
           else WHY="it scored **${POINTS} points**"; fi
           if [ "$MODE" = revise ]; then TITLE="follow-up to #${PR}: ${TITLE}"; fi
           {
@@ -1366,6 +1370,10 @@ jobs:
           if [ -s /tmp/sensitive.txt ]; then
             gh pr edit "$URL" --add-label autopilot-sensitive \
               || echo "::warning::could not label $URL autopilot-sensitive; is the label missing in $REPO?"
+          fi
+          if [ "$UNSURE" = true ]; then
+            gh pr edit "$URL" --add-label autopilot-unsure \
+              || echo "::warning::could not label $URL autopilot-unsure; is the label missing in $REPO?"
           fi
           gh issue edit "$ISSUE" -R "$REPO" --remove-label autopilot-queued --add-label autopiloted || true
 
