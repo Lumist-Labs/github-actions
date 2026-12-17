@@ -18,7 +18,13 @@
 // Four outcomes: `work` runs now, `offer` waits for a Beacon admin, `review`
 // goes to a human, `already_fixed` asks a person to confirm and close. Anything
 // that makes the change unsafe or unauthorized is a hard stop and always
-// `review`; only size and confidence can land on `offer`.
+// `review`. Size, missing scope and open developer questions land on `offer`.
+//
+// Doubt alone (the model saying `review`, or confidence below high) builds a
+// draft anyway, marked `unsure`. When doubt was an offer, 1 of 15 auto runs
+// from 2026-10-01 to 12-16 built anything, while every admin-started run
+// produced a PR. A person still merges every PR, and the work job can stop and
+// hand questions back instead of guessing.
 //
 // OVERRIDE=true is a Beacon admin's trigger. It waives size, confidence and the
 // model's own `review`, never a stop that makes the change unsafe.
@@ -93,14 +99,16 @@ const questionsForDev = cleanQuestions(parsed.questions_for_dev);
 const unsafe = [];
 const judged = [];
 const soft = [];
+const doubts = [];
 
 if (parseError) {
   unsafe.push(`the scoring pass did not return usable JSON (${parseError})`);
 }
-// Size decides the tier. The scorer wanting a person, or not naming files or a
-// definition of done, makes it an offer: an admin reads the reasons and decides.
-if (parsed.decision !== 'work' && !blockedReason) {
-  soft.push(reason || 'the scoring pass chose developer review');
+// Only a recognised `review` is doubt; anything else the model wrote fails closed.
+if (!parseError && !['work', 'review', 'already_fixed'].includes(parsed.decision)) {
+  judged.push(`the scoring pass gave no usable decision (${JSON.stringify(parsed.decision)})`);
+} else if (parsed.decision === 'review' && !blockedReason) {
+  doubts.push(reason || 'the scoring pass chose developer review');
 }
 if (!parseError && !validPoints) {
   unsafe.push(`points ${JSON.stringify(parsed.points)} is not on the 1/2/3/5/8/13 scale`);
@@ -109,12 +117,11 @@ if (!parseError && !validPoints) {
 } else if (points > maxPoints) {
   soft.push(`scored ${points} points, above the ${maxPoints}-point autopilot threshold`);
 }
-// Low confidence is an offer, not a hand-off: an admin can see the reasons and
-// approve in one click. A missing or unknown value still fails closed.
+// A missing or unknown confidence still fails closed.
 if (!['high', 'medium', 'low'].includes(parsed.confidence)) {
   judged.push('the scoring pass gave no usable confidence');
 } else if (confidence !== 'high') {
-  soft.push(`the scoring pass reported ${confidence} confidence`);
+  doubts.push(`the scoring pass reported ${confidence} confidence`);
 }
 if (blockedReason) {
   unsafe.push(`flagged as permanently unsuitable: ${blockedReason}`);
@@ -165,12 +172,16 @@ else if (unsafe.length) decision = 'review';
 else if (override) decision = 'work';
 else if (judged.length) decision = 'review';
 else decision = soft.length ? 'offer' : 'work';
-const objections = override && !unsafe.length ? [] : [...unsafe, ...judged, ...soft];
-const waived = override && !unsafe.length ? [...judged, ...soft] : [];
+const unsure = decision === 'work' && !override && doubts.length > 0;
+// What stopped it, kept apart from doubts so an offer or review never cites a
+// doubt as its reason.
+const stops = [...unsafe, ...judged, ...soft];
+const objections = override && !unsafe.length ? [] : [...unsafe, ...judged, ...soft, ...doubts];
+const waived = override && !unsafe.length ? [...judged, ...soft, ...doubts] : [];
 
 fs.writeFileSync(
   verdictPath,
-  JSON.stringify({ decision, override, points, confidence, branch, files, acceptance, reason, objections, waived, sensitive: sensitiveHits }, null, 2)
+  JSON.stringify({ decision, unsure, override, points, confidence, branch, files, acceptance, reason, objections, waived, sensitive: sensitiveHits }, null, 2)
 );
 
 const DECISION_TEXT = {
@@ -188,7 +199,7 @@ const md = [];
 // Hidden marker carrying the score as JSON. The work job finds its brief by
 // the marker, and Beacon stores the score from it. `--` is escaped so nothing
 // in a reason can close the HTML comment early.
-const scoreData = JSON.stringify({ decision, points: validPoints ? points : null, confidence, reason, objections, waived, questions, questions_for_dev: questionsForDev })
+const scoreData = JSON.stringify({ decision, unsure, points: validPoints ? points : null, confidence, reason, objections, waived, questions, questions_for_dev: questionsForDev })
   .replace(/--/g, '-\\u002d');
 md.push(`<!-- autopilot-verdict ${scoreData} -->`);
 md.push('### Autopilot score');
@@ -229,19 +240,28 @@ if (questionsForDev.length) {
   questionsForDev.forEach((q) => md.push(`- ${visible(q)}`));
   md.push('');
 }
+function alsoNoted() {
+  if (!doubts.length) return;
+  md.push('**Also noted:**');
+  md.push('');
+  doubts.forEach((o) => md.push(`- ${visible(o)}`));
+  md.push('');
+}
 if (decision === 'review') {
   md.push('**Why this needs a developer:**');
   md.push('');
-  objections.forEach((o) => md.push(`- ${visible(o)}`));
+  stops.forEach((o) => md.push(`- ${visible(o)}`));
   md.push('');
+  alsoNoted();
   md.push(override
     ? 'Nothing has been changed. An admin trigger cannot waive these; fix the issue or work it by hand.'
     : 'Nothing has been changed. If you disagree, fix the issue body and trigger autopilot again.');
 } else if (decision === 'offer') {
   md.push('**Why this is offered rather than automatic:**');
   md.push('');
-  objections.forEach((o) => md.push(`- ${visible(o)}`));
+  stops.forEach((o) => md.push(`- ${visible(o)}`));
   md.push('');
+  alsoNoted();
   md.push('Nothing protected is in scope. Nothing has been changed; a Beacon admin can start it.');
 } else {
   if (override) {
@@ -249,6 +269,14 @@ if (decision === 'review') {
     md.push('');
     waived.forEach((o) => md.push(`- ${visible(o)}`));
     if (waived.length) md.push('');
+  }
+  if (unsure) {
+    md.push('**Built anyway, with these doubts:**');
+    md.push('');
+    doubts.forEach((o) => md.push(`- ${visible(o)}`));
+    md.push('');
+    md.push('Check these before reviewing the diff. The PR is labelled `autopilot-unsure`.');
+    md.push('');
   }
   md.push('The pull request will be opened as a **draft** with no local verification — CI on it is the first real check.');
 }
@@ -269,7 +297,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
 if (process.env.GITHUB_OUTPUT) {
   fs.appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `decision=${decision}\npoints=${points}\nbranch=${decision === 'work' ? branch : ''}\n`
+    `decision=${decision}\npoints=${points}\nbranch=${decision === 'work' ? branch : ''}\nunsure=${unsure}\n`
   );
 }
 

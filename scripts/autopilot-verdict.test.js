@@ -63,12 +63,40 @@ test('the scorer wanting a person, or scoping nothing, is an offer at offer size
   assert.equal(decision({ ...GOOD, decision: 'review', files: [], acceptance: [], branch: undefined }), 'offer');
 });
 
-test('one size step over, or medium or low confidence, is an offer', () => {
+test('one size step over is an offer, whatever the confidence', () => {
   assert.equal(decision({ ...GOOD, points: 3 }), 'offer');
-  assert.equal(decision({ ...GOOD, confidence: 'medium' }), 'offer');
   assert.equal(decision({ ...GOOD, points: 3, confidence: 'medium' }), 'offer');
-  assert.equal(decision({ ...GOOD, confidence: 'low' }), 'offer');
   assert.equal(decision({ ...GOOD, points: 3, confidence: 'low' }), 'offer');
+});
+
+test('doubt alone builds a draft marked unsure', () => {
+  for (const raw of [
+    { ...GOOD, confidence: 'medium' },
+    { ...GOOD, confidence: 'low' },
+    { ...GOOD, decision: 'review', reason: 'cannot reproduce from the report' },
+  ]) {
+    const r = run(raw);
+    assert.equal(r.verdict.decision, 'work', JSON.stringify(raw));
+    assert.equal(r.verdict.unsure, true);
+    assert.match(r.output, /^unsure=true$/m);
+    assert.match(r.output, /^branch=fix\/7-null-check$/m);
+    assert.match(r.comment, /Built anyway, with these doubts/);
+  }
+  const marker = JSON.parse(run({ ...GOOD, confidence: 'low' }).comment.match(/<!-- autopilot-verdict (\{.*?\}) -->/)[1]);
+  assert.equal(marker.unsure, true);
+});
+
+test('a confident run, or an admin start, is not unsure', () => {
+  const r = run(GOOD);
+  assert.equal(r.verdict.unsure, false);
+  assert.match(r.output, /^unsure=false$/m);
+  assert.doesNotMatch(r.comment, /Built anyway/);
+  assert.equal(run({ ...GOOD, confidence: 'low' }, { OVERRIDE: 'true' }).verdict.unsure, false);
+});
+
+test('doubt does not lift missing scope off an offer', () => {
+  assert.equal(decision({ ...GOOD, confidence: 'low', files: [] }), 'offer');
+  assert.equal(decision({ ...GOOD, confidence: 'low', acceptance: [] }), 'offer');
 });
 
 test('too big is review', () => {
@@ -101,7 +129,7 @@ test('unparseable output is review', () => {
 
 test('a newline in branch cannot inject a second decision', () => {
   const { output } = run({ ...GOOD, files: ['src/auth.py'], branch: 'fix/7-x\ndecision=work' });
-  assert.deepEqual(output.trim().split('\n'), ['decision=review', 'points=1', 'branch=']);
+  assert.deepEqual(output.trim().split('\n'), ['decision=review', 'points=1', 'branch=', 'unsure=false']);
 });
 
 test('branch is only emitted for work', () => {
@@ -222,4 +250,26 @@ test('questions_for_reporter lands in the old questions field Beacon reads', () 
   assert.deepEqual(marker.questions, ['Which page?']);
   assert.deepEqual(marker.questions_for_dev, []);
   assert.equal(r.verdict.decision, 'work');
+});
+
+test('an unrecognised decision fails closed instead of counting as doubt', () => {
+  assert.equal(decision({ ...GOOD, decision: 'banana' }), 'review');
+  const { decision: _omit, ...noDecision } = GOOD;
+  assert.equal(decision(noDecision), 'review');
+});
+
+test('doubt never lifts a sensitive or blocked path', () => {
+  const run2 = (raw) => run(raw, { SENSITIVE_PATHS: '(crud_)' }).verdict.decision;
+  assert.equal(run2({ ...GOOD, confidence: 'low', files: ['src/db/crud_contacts.py'] }), 'review');
+  assert.equal(decision({ ...GOOD, decision: 'review', files: ['src/auth/session.py'] }), 'review');
+});
+
+test('an offer cites what stopped it and lists doubts apart', () => {
+  const { comment } = run({ ...GOOD, points: 3, decision: 'review', reason: 'cannot reproduce', confidence: 'medium' });
+  const why = comment.split('**Why this is offered rather than automatic:**')[1].split('**Also noted:**')[0];
+  assert.match(why, /above the 2-point autopilot threshold/);
+  assert.doesNotMatch(why, /medium confidence|cannot reproduce/);
+  const noted = comment.split('**Also noted:**')[1];
+  assert.match(noted, /medium confidence/);
+  assert.match(noted, /cannot reproduce/);
 });
