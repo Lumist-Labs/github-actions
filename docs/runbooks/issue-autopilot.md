@@ -51,7 +51,7 @@ nowhere else.
   repos have no App installation, so the dispatcher passes LumistBot's PAT
   (`ARETECP_BOT_TOKEN`) as `TARGET_REPO_TOKEN`.
 - Create the labels `autopilot-queued`, `autopilot-offered`, `autopiloted`,
-  `autopilot-already-fixed`, `autopilot-sensitive` and `needs-human`.
+  `autopilot-already-fixed`, `autopilot-sensitive`, `autopilot-unsure` and `needs-human`.
 - Confirm the repo's CI `pull_request` filter covers every `branch-prefixes`
   entry.
 - A new dispatcher field needs a matching input here first. A caller passing an
@@ -86,15 +86,16 @@ and gets back strict JSON: points, confidence, decision (`work`, `review` or
 the actual guardrail**. It re-derives the decision itself and can overrule the
 model in one direction only: more restrictive.
 
-Each objection lands in one of three tiers:
+Each objection lands in one of four tiers:
 
 | Tier | Checks | Effect |
 |---|---|---|
 | unsafe | output not parseable JSON · points not on 1/2/3/5/8/13 · non-empty `blocked_reason` · a reported path matches `blocked-paths` · branch prefix outside `branch-prefixes` · branch not `<prefix>/<issue>-lowercase-kebab` | `review`, in every mode |
-| judged | points > `offer-max-points` · confidence missing or unrecognised · a reported path matches `sensitive-paths` | `review`; `override` waives it |
-| soft | the model chose `review` · points > `max-points` · confidence medium or low · no files · no acceptance criteria · any `questions_for_dev` | `offer`; `override` waives it |
+| judged | points > `offer-max-points` · confidence or decision missing or unrecognised · a reported path matches `sensitive-paths` | `review`; `override` waives it |
+| soft | points > `max-points` · no files · no acceptance criteria · any `questions_for_dev` | `offer`; `override` waives it |
+| doubt | the model chose `review` · confidence medium or low | `work` anyway: a draft PR labelled `autopilot-unsure`, doubts listed on the issue |
 
-`decision: "already_fixed"` from the model short-circuits all three, except in
+`decision: "already_fixed"` from the model short-circuits all of them, except in
 `override` or when the output didn't parse.
 
 | Decision | Label | Meaning |
