@@ -492,6 +492,10 @@ jobs:
           # transaction: any error leaves the database exactly as it was. The archive
           # is tested first, because a truncated one would otherwise end cleanly.
           gunzip -t "\$SNAP"
+          # A dump that died part way is still a valid archive. pg_dump writes this
+          # line only when it finishes, so without it nothing is dropped.
+          gunzip -c "\$SNAP" | tail -n 20 | grep '^-- PostgreSQL database dump complete' >/dev/null \
+            || { echo '::error::snapshot is incomplete, database left as it was' >&2; exit 1; }
           { echo 'drop schema public cascade; create schema public;'; gunzip -c "\$SNAP"; } \
             | docker exec -i "\$DB_CONTAINER" \
               psql -U "\$DB_USER" -d "\$DB_NAME" -v ON_ERROR_STOP=1 --single-transaction -q
