@@ -37,6 +37,7 @@
 // BRANCH_PREFIXES, OVERRIDE, ISSUE, GITHUB_OUTPUT.
 
 const fs = require('fs');
+const path = require('path');
 
 const [rawPath, verdictPath, commentPath] = process.argv.slice(2);
 const maxPoints = Number(process.env.MAX_POINTS || 2);
@@ -47,6 +48,7 @@ const sensitive = process.env.SENSITIVE_PATHS ? new RegExp(process.env.SENSITIVE
 const prefixes = (process.env.BRANCH_PREFIXES || 'feat|fix').split('|');
 const issue = process.env.ISSUE || '0';
 const override = process.env.OVERRIDE === 'true';
+const repoRoot = process.env.REPO_ROOT || '';
 
 // The prompt says "JSON and nothing else", and models mostly comply. Mostly is
 // not a parser: pull the outermost brace-delimited span and ignore any prose or
@@ -141,6 +143,32 @@ if (sensitiveHits.length) {
 // protected paths before anything is pushed, so that guard still holds.
 if (!files.length) {
   soft.push('the scoring pass named no files');
+}
+// Checked against the checkout, because the model can cite files that aren't
+// there. Some missing may be files it means to create, so that's a doubt; all
+// of them missing means it scoped a codebase it didn't read, so a person decides.
+// A glob names no single file, so it isn't checked. Anything outside the repo,
+// a directory, or the workflow's own folders in the workspace counts as missing.
+const NOT_REPO = ['.shared-actions/', '.autopilot-attachments/'];
+function inRepo(f) {
+  const full = path.resolve(repoRoot, f);
+  if (!full.startsWith(path.resolve(repoRoot) + path.sep)) return false;
+  const rel = path.relative(repoRoot, full);
+  if (NOT_REPO.some((p) => rel === p.slice(0, -1) || rel.startsWith(p))) return false;
+  try {
+    return fs.statSync(full).isFile();
+  } catch {
+    return false;
+  }
+}
+const checkable = files.filter((f) => !/[*?[\]{}]/.test(f));
+if (repoRoot && checkable.length) {
+  const missing = checkable.filter((f) => !inRepo(f));
+  if (missing.length === checkable.length) {
+    soft.push(`none of the files it named exist: ${missing.join(', ')}`);
+  } else if (missing.length) {
+    doubts.push(`named files that don't exist yet: ${missing.join(', ')}`);
+  }
 }
 // An open product or technical choice is a person's call, so it never auto-builds.
 if (questionsForDev.length) {

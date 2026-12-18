@@ -92,8 +92,8 @@ Each objection lands in one of four tiers:
 |---|---|---|
 | unsafe | output not parseable JSON · points not on 1/2/3/5/8/13 · non-empty `blocked_reason` · a reported path matches `blocked-paths` · branch prefix outside `branch-prefixes` · branch not `<prefix>/<issue>-lowercase-kebab` | `review`, in every mode |
 | judged | points > `offer-max-points` · confidence or decision missing or unrecognised · a reported path matches `sensitive-paths` | `review`; `override` waives it |
-| soft | points > `max-points` · no files · no acceptance criteria · any `questions_for_dev` | `offer`; `override` waives it |
-| doubt | the model chose `review` · confidence medium or low | `work` anyway: a draft PR labelled `autopilot-unsure`, doubts listed on the issue |
+| soft | points > `max-points` · no files · none of the named files exist in the checkout · no acceptance criteria · any `questions_for_dev` | `offer`; `override` waives it |
+| doubt | the model chose `review` · confidence medium or low · some named files don't exist yet | `work` anyway: a draft PR labelled `autopilot-unsure`, doubts listed on the issue |
 
 `decision: "already_fixed"` from the model short-circuits all of them, except in
 `override` or when the output didn't parse.
@@ -229,6 +229,15 @@ re-run by hand: close the PR unmerged (or delete the branch), remove
 `cancel-in-progress` is **false** here, unlike triage. A cancel landing between
 `git push` and `gh pr create` leaves an orphan branch and no PR, which is worse
 than a duplicate run the guard would have caught anyway.
+
+## Cost and turns
+
+Both Claude passes run with `--output-format json`. `scripts/claude-result.js` writes the
+final text where the next steps expect it (`/tmp/score-raw.txt`, `/tmp/pr-body.md`) and a
+record per stage (cost, turns, tokens, duration, model, `subtype`) to `/tmp/autopilot-telemetry/`.
+Each job uploads that folder as `autopilot-telemetry-score` or `autopilot-telemetry-work`,
+kept 7 days, for the caller to read when the run ends. A pass that hits `--max-turns`
+still records its cost.
 
 ## When a run fails
 
