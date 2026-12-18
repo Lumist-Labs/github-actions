@@ -45,7 +45,7 @@ function run(output) {
 test('the verbose array: text out, telemetry recorded', () => {
   const r = run([{ type: 'system', subtype: 'init' }, { type: 'assistant' }, RESULT]);
   assert.equal(r.status, 0);
-  assert.equal(r.text, '{"points":1}\nDone.');
+  assert.equal(r.text, '{"points":1}\nDone.\n');
   assert.deepEqual(r.tel, {
     stage: 'score',
     models: ['claude-opus-5-5'],
@@ -62,13 +62,13 @@ test('the verbose array: text out, telemetry recorded', () => {
 });
 
 test('a single result object works too', () => {
-  assert.equal(run(RESULT).text, '{"points":1}\nDone.');
+  assert.equal(run(RESULT).text, '{"points":1}\nDone.\n');
 });
 
-test('hitting the turn cap still records what it cost', () => {
+test('hitting the turn cap fails but still records what it cost', () => {
   const capped = { ...RESULT, subtype: 'error_max_turns', is_error: true, result: undefined };
   const r = run([capped]);
-  assert.equal(r.status, 0);
+  assert.equal(r.status, 1);
   assert.equal(r.text, '');
   assert.equal(r.tel.subtype, 'error_max_turns');
   assert.equal(r.tel.cost_usd, 0.42);
@@ -83,4 +83,29 @@ test('no result entry fails and writes no telemetry', () => {
 
 test('unparseable output fails', () => {
   assert.equal(run('not json').status, 1);
+});
+
+function runWithReason(output) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-result-'));
+  const json = path.join(dir, 'out.json');
+  const reason = path.join(dir, 'reason.txt');
+  const tel = path.join(dir, 'tel.json');
+  fs.writeFileSync(json, JSON.stringify(output));
+  const proc = spawnSync('node', [SCRIPT, json, path.join(dir, 'out.txt'), 'work', tel, reason]);
+  return {
+    status: proc.status,
+    reason: fs.existsSync(reason) ? fs.readFileSync(reason, 'utf8').trim() : null,
+    tel: fs.existsSync(tel) ? JSON.parse(fs.readFileSync(tel, 'utf8')) : null,
+  };
+}
+
+test('an error result fails with its reason, after recording telemetry', () => {
+  const r = runWithReason([{ ...RESULT, subtype: 'error_during_execution', is_error: true, result: 'API Error: 529 overloaded' }]);
+  assert.equal(r.status, 1);
+  assert.equal(r.reason, 'error_during_execution: API Error: 529 overloaded');
+  assert.equal(r.tel.cost_usd, 0.42);
+});
+
+test('a missing result entry gives a reason too', () => {
+  assert.equal(runWithReason([{ type: 'system' }]).reason, 'no result entry in the output');
 });

@@ -4,16 +4,23 @@
 // Splits `claude --print --output-format json --verbose` output into the text the
 // next steps read and one telemetry record for Beacon.
 //
-//   node claude-result.js <json-in> <text-out> <stage> <telemetry-out>
+//   node claude-result.js <json-in> <text-out> <stage> <telemetry-out> [reason-out]
 //
-// The text goes to <text-out> exactly as plain --print used to write it. The
-// record (cost, turns, tokens, duration, model) goes to <telemetry-out>, which the
-// job uploads as an artifact. Exits 1 only when there is no result entry at all,
-// because then there is no text for the next step either.
+// The text goes to <text-out> as plain --print wrote it. The record (cost,
+// turns, tokens, duration, model) goes to <telemetry-out>, which the job uploads
+// as an artifact. Exits 1 when there is no result entry, or when the result is an
+// error (a turn cap or API error can exit 0), after writing the telemetry; then
+// "<subtype>: <message>" goes to [reason-out] for the failure comment.
 
 const fs = require('fs');
 
-const [jsonPath, textPath, stage, telemetryPath] = process.argv.slice(2);
+const [jsonPath, textPath, stage, telemetryPath, reasonPath] = process.argv.slice(2);
+
+function fail(reason) {
+  if (reasonPath) fs.writeFileSync(reasonPath, reason + '\n');
+  console.log(`::error::Claude's ${stage} pass: ${reason}`);
+  process.exit(1);
+}
 
 function resultEntry(raw) {
   const parsed = JSON.parse(raw);
@@ -30,11 +37,11 @@ try {
 
 if (!entry) {
   fs.writeFileSync(textPath, '');
-  console.log(`::error::Claude's ${stage} output had no result entry`);
-  process.exit(1);
+  fail('no result entry in the output');
 }
 
-fs.writeFileSync(textPath, typeof entry.result === 'string' ? entry.result : '');
+const text = typeof entry.result === 'string' ? entry.result : '';
+fs.writeFileSync(textPath, text && !text.endsWith('\n') ? text + '\n' : text);
 
 const usage = entry.usage || {};
 const record = {
@@ -54,3 +61,4 @@ fs.writeFileSync(telemetryPath, JSON.stringify(record, null, 2) + '\n');
 console.log(
   `${stage}: $${record.cost_usd ?? '?'} over ${record.turns ?? '?'} turns (${record.subtype})`
 );
+if (record.is_error) fail(`${record.subtype || 'error'}: ${text.split('\n')[0]}`.trim());

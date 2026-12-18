@@ -929,7 +929,7 @@ jobs:
           done
           chown -R autopilot:autopilot /home/autopilot
           chmod 644 /tmp/work-prompt.txt
-          touch /tmp/pr-body.md /tmp/work-stderr.log /tmp/findings.json /tmp/questions.json /tmp/autopilot-failure.txt /tmp/work-result.json
+          touch /tmp/pr-body.md /tmp/work-stderr.log /tmp/findings.json /tmp/questions.json /tmp/autopilot-failure.txt /tmp/work-result.json /tmp/work-reason.txt
           mkdir -p /tmp/autopilot-out /tmp/autopilot-telemetry
           echo "uid=$uid" >> "$GITHUB_OUTPUT"
           echo "owner=$owner" >> "$GITHUB_OUTPUT"
@@ -954,7 +954,8 @@ jobs:
           # The runner's own variables stay with root; the key and the test env go through.
           drop=()
           while IFS= read -r v; do drop+=(-u "$v"); done < <(env | cut -d= -f1 | grep -E '^(ACTIONS_|GITHUB_|RUNNER_|INPUT_)' || true)
-          if ! setpriv --reuid="$AUTOPILOT_UID" --regid="$AUTOPILOT_UID" --clear-groups --no-new-privs \
+          status=0
+          setpriv --reuid="$AUTOPILOT_UID" --regid="$AUTOPILOT_UID" --clear-groups --no-new-privs \
             env "${drop[@]}" HOME=/home/autopilot USER=autopilot LOGNAME=autopilot \
             claude \
             --print \
@@ -966,12 +967,17 @@ jobs:
             --output-format json \
             < /tmp/work-prompt.txt \
             > /tmp/work-result.json \
-            2> /tmp/work-stderr.log; then
-            echo "::group::Claude stderr"; cat /tmp/work-stderr.log || true; echo "::endgroup::"
-            node .shared-actions/scripts/claude-result.js \
-              /tmp/work-result.json /tmp/pr-body.md "$STAGE" "/tmp/autopilot-telemetry/$STAGE.json" || true
+            2> /tmp/work-stderr.log || status=$?
+          echo "::group::Claude stderr"; cat /tmp/work-stderr.log || true; echo "::endgroup::"
+          # Fails on an error result too (a turn cap, an API error), which can exit 0.
+          node .shared-actions/scripts/claude-result.js \
+            /tmp/work-result.json /tmp/pr-body.md "$STAGE" "/tmp/autopilot-telemetry/$STAGE.json" \
+            /tmp/work-reason.txt || { [ "$status" != 0 ] || status=1; }
+          if [ "$status" != 0 ]; then
             # `|| true`: an empty log makes grep fail, and -e would exit before the error is recorded.
             reason=$(grep -v '^[[:space:]]*$' /tmp/work-stderr.log | tail -n 1 | cut -c1-300) || true
+            # In JSON mode a failure is reported in the result entry, not on stderr.
+            [ -n "$reason" ] || reason=$(head -n 1 /tmp/work-reason.txt 2>/dev/null | cut -c1-300) || true
             # This line goes into an issue comment, where Actions' log masking doesn't reach.
             for secret in "${ANTHROPIC_API_KEY:-}" "${LLM_GATEWAY_KEY:-}"; do
               [ -n "$secret" ] && reason=${reason//"$secret"/[redacted]}
@@ -980,9 +986,6 @@ jobs:
             echo "::error::Claude implementation pass failed: ${reason:-no output}" | tee -a /tmp/autopilot-failure.txt
             exit 1
           fi
-          echo "::group::Claude stderr"; cat /tmp/work-stderr.log || true; echo "::endgroup::"
-          node .shared-actions/scripts/claude-result.js \
-            /tmp/work-result.json /tmp/pr-body.md "$STAGE" "/tmp/autopilot-telemetry/$STAGE.json"
           # Findings leave the PR body; the commit step posts them for Beacon to file.
           node -e '
             const fs = require("fs");
