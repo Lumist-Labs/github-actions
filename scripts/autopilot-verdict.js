@@ -37,6 +37,7 @@
 // BRANCH_PREFIXES, OVERRIDE, ISSUE, GITHUB_OUTPUT.
 
 const fs = require('fs');
+const path = require('path');
 
 const [rawPath, verdictPath, commentPath] = process.argv.slice(2);
 const maxPoints = Number(process.env.MAX_POINTS || 2);
@@ -47,6 +48,7 @@ const sensitive = process.env.SENSITIVE_PATHS ? new RegExp(process.env.SENSITIVE
 const prefixes = (process.env.BRANCH_PREFIXES || 'feat|fix').split('|');
 const issue = process.env.ISSUE || '0';
 const override = process.env.OVERRIDE === 'true';
+const repoRoot = process.env.REPO_ROOT || '';
 
 // The prompt says "JSON and nothing else", and models mostly comply. Mostly is
 // not a parser: pull the outermost brace-delimited span and ignore any prose or
@@ -141,6 +143,17 @@ if (sensitiveHits.length) {
 // protected paths before anything is pushed, so that guard still holds.
 if (!files.length) {
   soft.push('the scoring pass named no files');
+}
+// Checked against the checkout, because the model can cite files that aren't
+// there. Some missing may be files it means to create, so that's a doubt; all
+// of them missing means it scoped a codebase it didn't read, so a person decides.
+if (repoRoot && files.length) {
+  const missing = files.filter((f) => !fs.existsSync(path.join(repoRoot, f)));
+  if (missing.length === files.length) {
+    soft.push(`none of the files it named exist: ${missing.join(', ')}`);
+  } else if (missing.length) {
+    doubts.push(`named files that don't exist yet: ${missing.join(', ')}`);
+  }
 }
 // An open product or technical choice is a person's call, so it never auto-builds.
 if (questionsForDev.length) {

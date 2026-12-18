@@ -273,3 +273,34 @@ test('an offer cites what stopped it and lists doubts apart', () => {
   assert.match(noted, /medium confidence/);
   assert.match(noted, /cannot reproduce/);
 });
+
+
+function withRepo(present) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'));
+  for (const f of present) {
+    fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), '');
+  }
+  return dir;
+}
+
+test('cited files that all exist change nothing', () => {
+  const root = withRepo(GOOD.files);
+  const r = run(GOOD, { REPO_ROOT: root });
+  assert.equal(r.verdict.decision, 'work');
+  assert.equal(r.verdict.unsure, false);
+});
+
+test('a cited file that does not exist yet is a doubt, so it builds unsure', () => {
+  const root = withRepo([GOOD.files[0]]);
+  const r = run(GOOD, { REPO_ROOT: root });
+  assert.equal(r.verdict.decision, 'work');
+  assert.equal(r.verdict.unsure, true);
+  assert.match(r.comment, /don't exist yet: tests\/test_page\.py/);
+});
+
+test('every cited file missing means it scoped the wrong codebase: offer', () => {
+  const r = run(GOOD, { REPO_ROOT: withRepo([]) });
+  assert.equal(r.verdict.decision, 'offer');
+  assert.match(r.comment, /none of the files it named exist/);
+});

@@ -527,6 +527,7 @@ jobs:
           SENSITIVE_PATHS: ${{ inputs.sensitive-paths }}
           BRANCH_PREFIXES: ${{ inputs.branch-prefixes }}
           OVERRIDE: ${{ inputs.mode == 'override' }}
+          REPO_ROOT: ${{ github.workspace }}
           ISSUE: ${{ inputs.issue }}
         run: |
           set -euo pipefail
