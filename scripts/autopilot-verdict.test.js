@@ -304,3 +304,22 @@ test('every cited file missing means it scoped the wrong codebase: offer', () =>
   assert.equal(r.verdict.decision, 'offer');
   assert.match(r.comment, /none of the files it named exist/);
 });
+
+
+test('paths that escape the repo, directories and the workflow folders count as missing', () => {
+  const root = withRepo([GOOD.files[0], '.shared-actions/x.js', 'src/dir/keep']);
+  for (const bad of ['.', '../..', '/etc/passwd', 'src/dir', '.shared-actions/x.js', '']) {
+    const r = run({ ...GOOD, files: [bad].filter(Boolean).concat(GOOD.files[0]) }, { REPO_ROOT: root });
+    if (bad) assert.equal(r.verdict.unsure, true, `${JSON.stringify(bad)} should be missing`);
+  }
+});
+
+test('a glob is not checked either way', () => {
+  const root = withRepo(GOOD.files);
+  const r = run({ ...GOOD, files: [...GOOD.files, 'src/**/*.py'] }, { REPO_ROOT: root });
+  assert.equal(r.verdict.unsure, false);
+});
+
+test('without REPO_ROOT nothing is checked', () => {
+  assert.equal(run(GOOD).verdict.unsure, false);
+});

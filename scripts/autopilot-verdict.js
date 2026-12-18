@@ -147,9 +147,24 @@ if (!files.length) {
 // Checked against the checkout, because the model can cite files that aren't
 // there. Some missing may be files it means to create, so that's a doubt; all
 // of them missing means it scoped a codebase it didn't read, so a person decides.
-if (repoRoot && files.length) {
-  const missing = files.filter((f) => !fs.existsSync(path.join(repoRoot, f)));
-  if (missing.length === files.length) {
+// A glob names no single file, so it isn't checked. Anything outside the repo,
+// a directory, or the workflow's own folders in the workspace counts as missing.
+const NOT_REPO = ['.shared-actions/', '.autopilot-attachments/'];
+function inRepo(f) {
+  const full = path.resolve(repoRoot, f);
+  if (!full.startsWith(path.resolve(repoRoot) + path.sep)) return false;
+  const rel = path.relative(repoRoot, full);
+  if (NOT_REPO.some((p) => rel === p.slice(0, -1) || rel.startsWith(p))) return false;
+  try {
+    return fs.statSync(full).isFile();
+  } catch {
+    return false;
+  }
+}
+const checkable = files.filter((f) => !/[*?[\]{}]/.test(f));
+if (repoRoot && checkable.length) {
+  const missing = checkable.filter((f) => !inRepo(f));
+  if (missing.length === checkable.length) {
     soft.push(`none of the files it named exist: ${missing.join(', ')}`);
   } else if (missing.length) {
     doubts.push(`named files that don't exist yet: ${missing.join(', ')}`);
