@@ -495,6 +495,7 @@ jobs:
           CLAUDE_MODEL: ${{ inputs.claude-model }}
         run: |
           set -euo pipefail
+          mkdir -p /tmp/autopilot-telemetry
           echo "Claude version: $(claude --version)"
           # stdin, not a positional arg: substituting a large issue body as an
           # argument trips Linux ARG_MAX.
@@ -505,13 +506,18 @@ jobs:
             --max-turns 20 \
             --tools Read,Glob,Grep \
             --verbose \
+            --output-format json \
             < /tmp/score-prompt.txt \
-            > /tmp/score-raw.txt \
+            > /tmp/score-result.json \
             2> /tmp/score-stderr.log; then
             echo "::group::Claude stderr"; cat /tmp/score-stderr.log || true; echo "::endgroup::"
+            node .shared-actions/scripts/claude-result.js \
+              /tmp/score-result.json /tmp/score-raw.txt score /tmp/autopilot-telemetry/score.json || true
             echo "::error::Claude scoring pass failed"
             exit 1
           fi
+          node .shared-actions/scripts/claude-result.js \
+            /tmp/score-result.json /tmp/score-raw.txt score /tmp/autopilot-telemetry/score.json
           echo "::group::Claude stderr"; cat /tmp/score-stderr.log || true; echo "::endgroup::"
           echo "::group::Raw scoring output"; cat /tmp/score-raw.txt; echo "::endgroup::"
 
@@ -576,6 +582,18 @@ jobs:
         run: |
           gh issue comment "$ISSUE" -R "$REPO" --body "Autopilot could not score this issue: ${RUN_URL}. Nothing was changed. Over to a developer." || true
           gh issue edit "$ISSUE" -R "$REPO" --add-label needs-human || true
+
+      # Beacon reads these when the run ends (routers/webhooks.py), for cost and
+      # turns per stage. Kept a week, long enough for a redelivered webhook.
+      - name: Upload telemetry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopilot-telemetry-score
+          path: /tmp/autopilot-telemetry
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
 
       # Root in the container writes uid-0 files into the host's workspace; hand
       # them back so the next bare job on this runner can clean up.
@@ -911,8 +929,8 @@ jobs:
           done
           chown -R autopilot:autopilot /home/autopilot
           chmod 644 /tmp/work-prompt.txt
-          touch /tmp/pr-body.md /tmp/work-stderr.log /tmp/findings.json /tmp/questions.json /tmp/autopilot-failure.txt
-          mkdir -p /tmp/autopilot-out
+          touch /tmp/pr-body.md /tmp/work-stderr.log /tmp/findings.json /tmp/questions.json /tmp/autopilot-failure.txt /tmp/work-result.json
+          mkdir -p /tmp/autopilot-out /tmp/autopilot-telemetry
           echo "uid=$uid" >> "$GITHUB_OUTPUT"
           echo "owner=$owner" >> "$GITHUB_OUTPUT"
 
@@ -923,6 +941,7 @@ jobs:
           CLAUDE_MODEL: ${{ inputs.implement-model }}
           MAX_TURNS: ${{ inputs.max-turns }}
           AUTOPILOT_UID: ${{ steps.sandbox.outputs.uid }}
+          STAGE: ${{ (inputs.mode == 'fix' || inputs.mode == 'revise') && inputs.mode || 'work' }}
         run: |
           set -euo pipefail
           # Nothing this uid starts outlives the step into the package step.
@@ -944,10 +963,13 @@ jobs:
             --max-turns "$MAX_TURNS" \
             --permission-mode bypassPermissions \
             --verbose \
+            --output-format json \
             < /tmp/work-prompt.txt \
-            > /tmp/pr-body.md \
+            > /tmp/work-result.json \
             2> /tmp/work-stderr.log; then
             echo "::group::Claude stderr"; cat /tmp/work-stderr.log || true; echo "::endgroup::"
+            node .shared-actions/scripts/claude-result.js \
+              /tmp/work-result.json /tmp/pr-body.md "$STAGE" "/tmp/autopilot-telemetry/$STAGE.json" || true
             # `|| true`: an empty log makes grep fail, and -e would exit before the error is recorded.
             reason=$(grep -v '^[[:space:]]*$' /tmp/work-stderr.log | tail -n 1 | cut -c1-300) || true
             # This line goes into an issue comment, where Actions' log masking doesn't reach.
@@ -959,6 +981,8 @@ jobs:
             exit 1
           fi
           echo "::group::Claude stderr"; cat /tmp/work-stderr.log || true; echo "::endgroup::"
+          node .shared-actions/scripts/claude-result.js \
+            /tmp/work-result.json /tmp/pr-body.md "$STAGE" "/tmp/autopilot-telemetry/$STAGE.json"
           # Findings leave the PR body; the commit step posts them for Beacon to file.
           node -e '
             const fs = require("fs");
@@ -1041,6 +1065,16 @@ jobs:
           name: autopilot-${{ github.run_id }}
           path: /tmp/autopilot-out
           retention-days: 1
+          overwrite: true
+          if-no-files-found: ignore
+
+      - name: Upload telemetry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopilot-telemetry-work
+          path: /tmp/autopilot-telemetry
+          retention-days: 7
           overwrite: true
           if-no-files-found: ignore
 

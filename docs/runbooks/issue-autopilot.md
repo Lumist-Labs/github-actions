@@ -230,6 +230,15 @@ re-run by hand: close the PR unmerged (or delete the branch), remove
 `git push` and `gh pr create` leaves an orphan branch and no PR, which is worse
 than a duplicate run the guard would have caught anyway.
 
+## Cost and turns
+
+Both Claude passes run with `--output-format json`. `scripts/claude-result.js` writes the
+final text where the next steps expect it (`/tmp/score-raw.txt`, `/tmp/pr-body.md`) and a
+record per stage (cost, turns, tokens, duration, model, `subtype`) to `/tmp/autopilot-telemetry/`.
+Each job uploads that folder as `autopilot-telemetry-score` or `autopilot-telemetry-work`,
+kept 7 days, for the caller to read when the run ends. A pass that hits `--max-turns`
+still records its cost.
+
 ## When a run fails
 
 `score` comments with the run URL and labels the issue `needs-human`. `work`
