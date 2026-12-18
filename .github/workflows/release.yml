@@ -3,10 +3,11 @@ name: Release
 # Auto-release on push to main, OR manual via workflow_dispatch.
 #
 # Auto behavior (push):
-#   - Reads the latest commit subject. If it starts with `feat:` or `fix:`
-#     (or has BREAKING CHANGE / `feat!:` / `fix!:`), determines the bump
-#     and auto-cuts the next vX.Y.Z. Other prefixes (chore/docs/refactor/
-#     test/style/ci) are skipped — no release, workflow exits cleanly.
+#   - Reads every commit since the last vX.Y.Z tag, subjects and bodies (so a
+#     squashed promotion's `* feat: ...` lines count). The biggest bump wins:
+#     a `BREAKING CHANGE:` footer or `feat!:`/`fix!:` is major, any `feat:` is
+#     minor, any `fix:` is patch. A range with none of those is skipped — no
+#     release, workflow exits cleanly.
 #
 # Manual override (workflow_dispatch):
 #   - Provide an explicit `version` input to bypass the auto-detect logic
@@ -70,20 +71,6 @@ jobs:
             exit 0
           fi
 
-          # Auto-detect from latest commit's conventional prefix
-          SUBJECT=$(git log -1 --format="%s")
-          BODY=$(git log -1 --format="%b")
-          echo "Latest commit subject: $SUBJECT"
-
-          # Skip non-release prefixes silently. The release workflow will
-          # still run on every push to main, but exits cleanly when the
-          # commit doesn't represent shippable changes.
-          if echo "$SUBJECT" | grep -qiE '^(docs|chore|refactor|test|style|ci|build)(\(.+\))?:'; then
-            echo "::notice::Subject prefix is non-release ($SUBJECT) — skipping"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           # Get current latest VERSION tag (vX.Y.Z), default to v0.0.0 if
           # no tags yet. The --match filter excludes the moving major tag
           # (v1, v2) which sits on the same commit as the latest version
@@ -96,18 +83,29 @@ jobs:
           LATEST_NUM=${LATEST_NUM%%-*}
           IFS='.' read -r MAJOR MINOR PATCH <<< "$LATEST_NUM"
 
-          # Determine bump kind
-          if echo "$SUBJECT $BODY" | grep -qE 'BREAKING CHANGE|^feat!:|^fix!:'; then
+          # Every commit since the last version tag, not just the tip: a
+          # develop→main promotion lands as a merge titled "Develop (#257)",
+          # which hid the feat: under it and skipped the release (2026-12-17).
+          if [[ "$LATEST" == "v0.0.0" ]]; then RANGE=HEAD; else RANGE="$LATEST..HEAD"; fi
+          # Subjects and bodies, one line each, with a squash's "* " bullets
+          # stripped. Here-strings, because `echo | grep -q` under pipefail
+          # reads a SIGPIPE on a large range as "no match".
+          LINES=$(git log "$RANGE" --format="%s%n%b" | sed -E 's/^[*-] +//')
+          echo "Commits since $LATEST:"
+          git log "$RANGE" --format="  %s"
+
+          if grep -qE '^BREAKING[ -]CHANGE:' <<< "$LINES" \
+            || grep -qE '^(feat|fix)(\(.+\))?!:' <<< "$LINES"; then
             MAJOR=$((MAJOR+1)); MINOR=0; PATCH=0
             BUMP=major
-          elif echo "$SUBJECT" | grep -qE '^feat(\(.+\))?:'; then
+          elif grep -qE '^feat(\(.+\))?:' <<< "$LINES"; then
             MINOR=$((MINOR+1)); PATCH=0
             BUMP=minor
-          elif echo "$SUBJECT" | grep -qE '^fix(\(.+\))?:'; then
+          elif grep -qE '^fix(\(.+\))?:' <<< "$LINES"; then
             PATCH=$((PATCH+1))
             BUMP=patch
           else
-            echo "::notice::Subject doesn't match feat/fix/breaking — skipping"
+            echo "::notice::No feat/fix/breaking commit since $LATEST — skipping"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -202,7 +200,7 @@ jobs:
             {
               echo "## No release this push"
               echo ""
-              echo "Latest commit subject didn't match a release-worthy conventional prefix (feat/fix/BREAKING)."
+              echo "No commit since the last version tag has a release-worthy conventional prefix (feat/fix/BREAKING)."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
