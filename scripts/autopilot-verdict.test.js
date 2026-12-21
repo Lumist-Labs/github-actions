@@ -323,3 +323,13 @@ test('a glob is not checked either way', () => {
 test('without REPO_ROOT nothing is checked', () => {
   assert.equal(run(GOOD).verdict.unsure, false);
 });
+
+
+test('a long question survives to 500 characters, then is marked as cut', () => {
+  const q300 = 'Scope: ship only a Copy link button, or also build invite-by-link for private projects? ' .repeat(4);
+  const r = run({ ...GOOD, questions_for_dev: [q300, 'x'.repeat(900)] });
+  const marker = JSON.parse(r.comment.match(/<!-- autopilot-verdict (\{.*?\}) -->/)[1]);
+  assert.equal(marker.questions_for_dev[0], q300.trim());
+  assert.equal(marker.questions_for_dev[1].length, 500);
+  assert.ok(marker.questions_for_dev[1].endsWith('…'));
+});
