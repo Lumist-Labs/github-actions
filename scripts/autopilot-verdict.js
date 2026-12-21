@@ -48,6 +48,7 @@ const sensitive = process.env.SENSITIVE_PATHS ? new RegExp(process.env.SENSITIVE
 const prefixes = (process.env.BRANCH_PREFIXES || 'feat|fix').split('|');
 const issue = process.env.ISSUE || '0';
 const override = process.env.OVERRIDE === 'true';
+const QUESTION_MAX = 500;
 const repoRoot = process.env.REPO_ROOT || '';
 
 // The prompt says "JSON and nothing else", and models mostly comply. Mostly is
@@ -89,7 +90,9 @@ const confidence = ['high', 'medium', 'low'].includes(parsed.confidence) ? parse
 const cleanQuestions = (list) =>
   (Array.isArray(list) ? list : [])
     .filter((q) => typeof q === 'string' && q.trim())
-    .map((q) => q.replace(/\s+/g, ' ').trim().slice(0, 200))
+    // 500, not 200: a question that lists its options ran past 200 and was cut mid-sentence.
+    .map((q) => q.replace(/\s+/g, ' ').trim())
+    .map((q) => (q.length > QUESTION_MAX ? q.slice(0, QUESTION_MAX - 1) + '…' : q))
     .slice(0, 3);
 // `questions` is the older name for the reporter's list; Beacon still reads it.
 const questions = cleanQuestions(parsed.questions_for_reporter ?? parsed.questions);
