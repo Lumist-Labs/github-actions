@@ -333,3 +333,10 @@ test('a long question survives to 500 characters, then is marked as cut', () => 
   assert.equal(marker.questions_for_dev[1].length, 500);
   assert.ok(marker.questions_for_dev[1].endsWith('…'));
 });
+
+
+test('the marker carries the files and Done when criteria for Beacon', () => {
+  const marker = JSON.parse(run(GOOD).comment.match(/<!-- autopilot-verdict (\{.*?\}) -->/)[1]);
+  assert.deepEqual(marker.files, GOOD.files);
+  assert.deepEqual(marker.acceptance, GOOD.acceptance);
+});
