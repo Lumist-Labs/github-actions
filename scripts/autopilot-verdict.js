@@ -230,7 +230,7 @@ const md = [];
 // Hidden marker carrying the score as JSON. The work job finds its brief by
 // the marker, and Beacon stores the score from it. `--` is escaped so nothing
 // in a reason can close the HTML comment early.
-const scoreData = JSON.stringify({ decision, unsure, points: validPoints ? points : null, confidence, reason, objections, waived, questions, questions_for_dev: questionsForDev })
+const scoreData = JSON.stringify({ decision, unsure, points: validPoints ? points : null, confidence, reason, objections, waived, questions, questions_for_dev: questionsForDev, files: files.slice(0, 20), acceptance: acceptance.slice(0, 10) })
   .replace(/--/g, '-\\u002d');
 md.push(`<!-- autopilot-verdict ${scoreData} -->`);
 md.push('### Autopilot score');
