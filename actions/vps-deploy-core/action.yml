@@ -184,7 +184,9 @@ inputs:
     default: ''
 
   db-path:
-    description: 'SQLite only: absolute path to the .db file inside db-container.'
+    description: >-
+      SQLite only: absolute path to the .db file inside db-container. Sidecar files beside it named
+      <stem>.<name>.db are snapshotted too, as pre-deploy-<ts>.<name>.sqlite, and never restored by rollback.
     required: false
     default: ''
   sqlite-functions:
@@ -823,6 +825,20 @@ runs:
           print("snap_integrity:", snap_integ)
           assert snap_integ == "ok", f"Snapshot integrity failed: {snap_integ}"
           dst.close(); src.close(); print("snapshot:", snap)
+          # Sidecar SQLite files beside the DB, named <stem>.<name>.db (bd-pulse's support_audit log), go
+          # with it as pre-deploy-<ts>.<name>.sqlite. Rollback never restores them: an audit trail must not
+          # go back in time with the app.
+          data_dir, stem = os.path.dirname(db), os.path.basename(db)[:-3]
+          for f in sorted(os.listdir(data_dir)):
+              if not (f.startswith(stem + ".") and f.endswith(".db")) or f == os.path.basename(db):
+                  continue
+              name = f[len(stem) + 1:-3]
+              side_src = sqlite3.connect(os.path.join(data_dir, f))
+              side = os.path.join(snap_dir, f"pre-deploy-{ts}.{name}.sqlite")
+              side_dst = sqlite3.connect(side); side_src.backup(side_dst)
+              side_integ = side_dst.execute("PRAGMA integrity_check").fetchone()[0]
+              assert side_integ == "ok", f"Sidecar snapshot {side} integrity failed: {side_integ}"
+              side_dst.close(); side_src.close(); print("sidecar snapshot:", side)
           cutoff = time.time() - retention * 86400; pruned = 0
           snaps = sorted(
               (os.path.join(snap_dir, f) for f in os.listdir(snap_dir)
@@ -831,6 +847,12 @@ runs:
           for i, p in enumerate(snaps):
               if i >= keep or os.path.getmtime(p) < cutoff:
                   os.remove(p); pruned += 1
+          # A sidecar snapshot goes with its main snapshot.
+          for f in os.listdir(snap_dir):
+              if f.startswith("pre-deploy-") and f.endswith(".sqlite"):
+                  main_snap = os.path.join(snap_dir, f.split(".", 1)[0] + ".db")
+                  if not os.path.exists(main_snap):
+                      os.remove(os.path.join(snap_dir, f)); pruned += 1
           print("pruned:", pruned)
           PYEOF
               ;;
