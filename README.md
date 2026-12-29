@@ -37,7 +37,7 @@ file's `inputs:` block and header comment are the contract.
 
 | Workflow | What it does | Schedule (UTC) |
 |---|---|---|
-| [`entra-secret-detector.yml`](.github/workflows/entra-secret-detector.yml) | Read-only Graph scan of every Entra app registration; reports credentials nearing expiry. Silent when nothing is in window. See [runbook](docs/runbooks/entra-secret-detector.md). | `0 13 * * *` |
+| [`entra-secret-detector.yml`](.github/workflows/entra-secret-detector.yml) | Read-only Graph scan of every Entra app registration; reports credentials nearing expiry. Silent when nothing is in window. Dispatches the rotator for apps listed in `ENTRA_AUTO_ROTATE_APPS` (unset = off). See [runbook](docs/runbooks/entra-secret-detector.md). | `0 13 * * *` |
 | [`ci-images.yml`](.github/workflows/ci-images.yml) | Rebuild and publish the CI base images in [`images/`](images). Also runs on change to `images/**`. | `17 4 * * 0` |
 
 ### Zero-config consumer shim
