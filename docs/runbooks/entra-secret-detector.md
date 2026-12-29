@@ -135,9 +135,12 @@ or retire it.
 
 Off by default. When the repo variable `ENTRA_AUTO_ROTATE_APPS` is set, each run also
 dispatches `rotate-secret.yml` on `main` in `microsoft-entra-terraform-infrastructure` for each
-listed app that has a `terraform-managed-a`/`-b` credential inside the window. The tracking
+listed app that has a `terraform-managed-a`/`-b` credential within 30 days. The window is
+fixed: a manual `window-days` changes the report, not what gets rotated. It runs only on
+`main`, after the issue and Slack steps, and a failure there does not stop it. The tracking
 issue and Slack posts above are unchanged, and credentials the pipeline cannot rotate are
-never dispatched.
+never dispatched. The run warns about an allowlisted appId that no scanned app has, and about
+an in-window managed credential whose name has no slot suffix.
 
 The variable maps the Graph `appId` (the app's client id, `MICROSOFT_CLIENT_ID` in its
 Infisical folder) to that app's key in the Terraform repo's `.github/entra-rotation.json`:
