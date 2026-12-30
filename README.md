@@ -32,6 +32,7 @@ file's `inputs:` block and header comment are the contract.
 | [`pr-to-main-hooks.yml`](.github/workflows/pr-to-main-hooks.yml) | Every PR: retitle as `… → <base>`. PRs into `main`/`master`: Claude summary into the body, `Closes #N`, request `core` review, Slack card to `#devs-prs` with the full summary in its thread. |
 | [`claude-issue-triage.yml`](.github/workflows/claude-issue-triage.yml) | Triage new issues and `@claude` comments with Claude Code. Callers pass no inputs; see [zero-config shim](#zero-config-consumer-shim). |
 | [`claude-issue-autopilot.yml`](.github/workflows/claude-issue-autopilot.yml) | Beacon-dispatched: score one issue and, if it passes the gate, implement it as a draft PR. See [`docs/runbooks/issue-autopilot.md`](docs/runbooks/issue-autopilot.md). |
+| [`entra-secret-rotator.yml`](.github/workflows/entra-secret-rotator.yml) | Rotate one Terraform-managed Entra client secret: re-mint the inactive slot, flip `active_slot`, redeploy consumers, verify. Called only by `microsoft-entra-terraform-infrastructure`'s `rotate-secret.yml`; `dry-run` defaults on. |
 
 ### Scheduled workflows (run here, not called)
 
