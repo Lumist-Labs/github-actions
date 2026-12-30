@@ -151,18 +151,13 @@ or retire it.
 Useful for confirming behaviour without waiting for the cron, or checking runway
 across the fleet ahead of a planned rotation.
 
-## Known constraint for the rotator (phase 3)
+## Rotation
 
-`GITHUB_TOKEN` **cannot trigger other workflows** — GitHub blocks that to prevent
-recursion, so a `workflow_dispatch` sent with it silently produces no run. The
-rotator therefore cannot fan out to consumer deploys using the default token. The
-options, in preference order:
+The rotator is [`entra-secret-rotator.yml`](../../.github/workflows/entra-secret-rotator.yml),
+called from `rotate-secret.yml` in the Terraform repo. How to run it, dry-run it and roll it
+back: "Rotating a secret" in that repo's `modules/app_registration/README.md`.
 
-1. A GitHub App installation token scoped to `actions: write` on consumer repos —
-   short-lived, auditable, no long-lived PAT.
-2. A fine-grained PAT stored in Infisical. Simpler, but it's a long-lived credential
-   in a system built to eliminate long-lived credentials, and it will itself expire.
-
-Calling the rotator as a reusable workflow (`uses:`) sidesteps the problem *within*
-this repo, but consumer deploys live in other repos, so cross-repo dispatch is
-unavoidable there.
+It dispatches across repos with the `lumist-release-bot` App, not `GITHUB_TOKEN`. A
+`GITHUB_TOKEN` cannot reach another repo, and its pushes and PRs start no workflow runs.
+`workflow_dispatch` in its own repo is the documented exception, which is how the rotator
+starts `terraform.yml`.

@@ -20,6 +20,7 @@ referenced at `@v2` too, so one tag move ships the whole graph.
 | `pr-to-main-hooks.yml` | `load-infisical-secrets` ×3 (CI Anthropic key, Slack token, Slack channels), `slack-notify` | — |
 | `claude-issue-triage.yml` | `load-infisical-secrets` | `.claude/prompts/ci-triage.md` at `shared-ref` |
 | `claude-issue-autopilot.yml` | none (key is a forwarded secret) | `.claude/prompts/ci-autopilot-{score,implement}.md`, `scripts/autopilot-verdict.js`, `scripts/autopilot-attachments.js` at `shared-ref` |
+| `entra-secret-rotator.yml` | `load-infisical-secrets` ×4 (app folder before and after the flip, Slack token, Slack channels), `slack-notify` | — (dispatches the caller's `terraform.yml` and consumer deploys) |
 | `aws-deploy-core` | — (`aws-actions/configure-aws-credentials`, SHA-pinned) | `actions/aws-deploy-core/scripts/{ec2-compose-deploy,ecs-run-task}.sh`, from its own action checkout |
 | `ecr-build-push` | — (AWS and Docker upstream actions, SHA-pinned) | — |
 
@@ -192,6 +193,7 @@ and non-`.github` paths were not scanned. Pins other than `@v2` are noted.
 | `pr-to-main-hooks.yml` | areteos-elixir, beacon, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-terraform-infrastructure, lumist-website, microsoft-entra-terraform-infrastructure, standby, vector, bd-pulse; aretecp: areteos |
 | `claude-issue-triage.yml` | areteos-elixir, beacon, lumilearn, lumios, lumist-website, vector, bd-pulse; aretecp: areteos, contact-intelligence, watterson-vendor-matching (`@v1`) |
 | `claude-issue-autopilot.yml` | beacon only (targets: lumios, lumilearn, vector, bd-pulse per `autopilot-repos.json`) |
+| `entra-secret-rotator.yml` | microsoft-entra-terraform-infrastructure (`rotate-secret.yml`) |
 | `load-infisical-secrets` | beacon, litellm-gateway, lumi-command-center, lumilearn, lumios, lumist-terraform-infrastructure, vector, standby (`@v1`), bd-pulse (`@v2.20.2`); aretecp: ms-365-mcp-server, teams-bot (`@v1`) |
 | `tailscale-connect` | litellm-gateway, lumilearn, vector; aretecp: ms-365-mcp-server (`@v1`), teams-bot (`@v1`) |
 | `wait-for-healthy` | aretecp: ms-365-mcp-server, teams-bot |
