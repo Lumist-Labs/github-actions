@@ -131,6 +131,40 @@ The credential isn't named `terraform-managed-*`, so it was created out of band 
 broke arilearn. Either bring it under Terraform (`manage_secret = true` on the app)
 or retire it.
 
+## Auto-rotate
+
+Off by default. When the repo variable `ENTRA_AUTO_ROTATE_APPS` is set, each run also
+dispatches `rotate-secret.yml` on `main` in `microsoft-entra-terraform-infrastructure` for each
+listed app that has a `terraform-managed-a`/`-b` credential within 30 days. The window is
+fixed: a manual `window-days` changes the report, not what gets rotated. It runs only on
+`main`, after the issue and Slack steps, and a failure there does not stop it. The tracking
+issue and Slack posts above are unchanged, and credentials the pipeline cannot rotate are
+never dispatched. The run warns about an allowlisted appId that no scanned app has, and about
+an in-window managed credential whose name has no slot suffix.
+
+The variable maps the Graph `appId` (the app's client id, `MICROSOFT_CLIENT_ID` in its
+Infisical folder) to that app's key in the Terraform repo's `.github/entra-rotation.json`:
+
+```sh
+gh variable set ENTRA_AUTO_ROTATE_APPS --repo Lumist-Labs/github-actions \
+  --body '{"<arilearn dev client id>": {"app": "arilearn", "environment": "dev"}}'
+```
+
+`dry_run` defaults to `true`, so a newly listed app only dry-runs. Add `"dry_run": false` once
+a dry run has passed. Delete the variable to turn auto-rotate off.
+
+The dispatch passes the slots in window, the slots already expired, and the client id it saw.
+The rotator fails if Infisical serves a different client id. It decides the rest: a full
+rotation when the active slot is in window, nothing while a flip PR is open or waiting for
+promotion. Daily repeat dispatches are expected.
+
+The dispatch uses a `lumist-release-bot` App token scoped to `actions: write` on that one
+repo. The App needs the `actions` permission, which it lacked as of 2026-12-29.
+
+This job stays on `ubuntu-latest` like the rest of this repo: the org runner group refuses
+public repos, so a self-hosted label here would queue forever. The rotator itself runs on
+`[self-hosted, omarchy]` in the Terraform repo.
+
 ## Failure modes
 
 | Symptom | Cause | Fix |
